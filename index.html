@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Finanzas personales</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <!-- Login -->
+    <section id="vista-auth" class="card auth" hidden>
+      <h1>Finanzas personales</h1>
+      <p class="muted">Inicia sesión para ver tus movimientos.</p>
+      <form id="form-auth">
+        <label>Correo <input type="email" name="email" required autocomplete="email" /></label>
+        <label>Contraseña <input type="password" name="password" required minlength="6" autocomplete="current-password" /></label>
+        <div class="row">
+          <button type="submit" data-accion="entrar">Entrar</button>
+          <button type="submit" data-accion="registrar" class="secundario">Crear cuenta</button>
+        </div>
+        <p id="auth-msg" class="msg"></p>
+      </form>
+    </section>
+
+    <!-- App -->
+    <main id="vista-app" hidden>
+      <header class="top">
+        <h1>Finanzas personales</h1>
+        <div class="row">
+          <input type="month" id="filtro-mes" aria-label="Mes" />
+          <button id="btn-salir" class="secundario">Salir</button>
+        </div>
+      </header>
+
+      <section class="resumen">
+        <div class="card kpi"><span class="muted">Ingresos</span><strong id="kpi-ingresos" class="pos">—</strong></div>
+        <div class="card kpi"><span class="muted">Gastos</span><strong id="kpi-gastos" class="neg">—</strong></div>
+        <div class="card kpi"><span class="muted">Balance</span><strong id="kpi-balance">—</strong></div>
+      </section>
+
+      <section class="grid">
+        <form id="form-mov" class="card">
+          <h2>Nuevo movimiento</h2>
+          <div class="tabs">
+            <label><input type="radio" name="tipo" value="gasto" checked /> Gasto</label>
+            <label><input type="radio" name="tipo" value="ingreso" /> Ingreso / salario</label>
+          </div>
+          <label>Monto <input type="number" name="monto" min="0.01" step="0.01" required /></label>
+          <label>Categoría
+            <select name="categoria" id="sel-categoria" required></select>
+          </label>
+          <label>Descripción <input type="text" name="descripcion" maxlength="120" placeholder="Opcional" /></label>
+          <label>Fecha <input type="date" name="fecha" required /></label>
+          <button type="submit">Guardar</button>
+          <p id="mov-msg" class="msg"></p>
+        </form>
+
+        <div class="card">
+          <h2>Gastos por categoría</h2>
+          <ul id="lista-categorias" class="barras"></ul>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Movimientos del mes</h2>
+        <table>
+          <thead>
+            <tr><th>Fecha</th><th>Categoría</th><th>Descripción</th><th class="num">Monto</th><th></th></tr>
+          </thead>
+          <tbody id="tabla-mov"></tbody>
+        </table>
+        <p id="vacio" class="muted" hidden>No hay movimientos este mes.</p>
+      </section>
+    </main>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
