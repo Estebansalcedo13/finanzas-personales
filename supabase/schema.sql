@@ -32,3 +32,7 @@ create policy "editar propios" on public.movimientos
 drop policy if exists "borrar propios" on public.movimientos;
 create policy "borrar propios" on public.movimientos
   for delete using (auth.uid() = user_id);
+
+-- Permisos: solo usuarios con sesión iniciada (RLS filtra por dueño)
+revoke all on public.movimientos from anon;
+grant select, insert, update, delete on public.movimientos to authenticated;
