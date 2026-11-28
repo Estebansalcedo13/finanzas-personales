@@ -112,3 +112,26 @@ export function abrirForm({ titulo, campos, valores = {}, categorias = [], tipoF
     form.querySelector('input:not([type=radio]):not([type=hidden]), select')?.focus()
   })
 }
+
+/** Diálogo de elección: elegir({ titulo, texto, opciones: [{ valor, label, clase }] }) -> valor | null */
+export function elegir({ titulo, texto, opciones }) {
+  dlg.innerHTML = `<div class="form-dlg elegir">
+    <h2>${esc(titulo)}</h2>
+    <p class="muted">${esc(texto)}</p>
+    <div class="opciones">
+      ${opciones.map((o, i) => `<button type="button" class="${o.clase || ''}" data-i="${i}">${esc(o.label)}</button>`).join('')}
+      <button type="button" class="secundario" data-cancelar>Cancelar</button>
+    </div>
+  </div>`
+  return new Promise((resolve) => {
+    const fin = (v) => {
+      dlg.close()
+      resolve(v)
+    }
+    dlg.oncancel = () => resolve(null)
+    dlg.querySelector('[data-cancelar]').onclick = () => fin(null)
+    dlg.querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => fin(opciones[+b.dataset.i].valor)))
+    dlg.showModal()
+    dlg.querySelector('[data-cancelar]').focus()
+  })
+}

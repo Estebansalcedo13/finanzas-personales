@@ -1,4 +1,4 @@
-# Finanzas personales
+# Finanzas Personales
 
 App web privada para controlar tus ingresos, gastos, presupuestos y metas de ahorro, con los datos en Supabase.
 

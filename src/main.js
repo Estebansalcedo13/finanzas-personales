@@ -1,6 +1,6 @@
 import { supabase } from './supabase.js'
 import { db, asegurarCategorias, generarRecurrentes } from './db.js'
-import { abrirForm } from './form.js'
+import { abrirForm, elegir } from './form.js'
 import { abrirRapido } from './rapido.js'
 import { graficoTendencia } from './grafico.js'
 import {
@@ -597,13 +597,40 @@ async function recurrentes() {
       S.recurrentes = await db.listar('recurrentes', 'dia')
       render()
     }
-    if (b.dataset.borrar) confirmarClick(b, async () => {
-      await db.borrar('recurrentes', r.id)
-      S.recurrentes = S.recurrentes.filter((x) => x.id !== r.id)
-      toast('Eliminado. Los movimientos ya registrados se conservan.')
-      render()
-    })
+    if (b.dataset.borrar) borrarRecurrente(r)
   })
+}
+
+async function borrarRecurrente(r) {
+  const generados = await db.movimientosDeRecurrente(r.id)
+  const total = generados.reduce((s, m) => s + Number(m.monto), 0)
+  const nombre = r.descripcion || r.categoria
+  const opciones = generados.length
+    ? [
+        { valor: 'todo', label: `Eliminar el fijo y sus ${generados.length} movimiento(s)`, clase: 'btn-peligro' },
+        { valor: 'solo', label: 'Eliminar solo el fijo (conservar movimientos)', clase: 'secundario' },
+      ]
+    : [{ valor: 'solo', label: 'Eliminar', clase: 'btn-peligro' }]
+  const eleccion = await elegir({
+    titulo: `¿Eliminar “${nombre}”?`,
+    texto: generados.length
+      ? `Este fijo ya registró ${generados.length} movimiento(s) por ${fmt.format(total)} en total (${generados
+          .map((m) => fechaCorta(m.fecha))
+          .slice(0, 6)
+          .join(', ')}${generados.length > 6 ? '…' : ''}). ¿Quieres borrarlos también?`
+      : 'Todavía no ha registrado ningún movimiento.',
+    opciones,
+  })
+  if (!eleccion) return
+  try {
+    if (eleccion === 'todo') await db.borrarMovimientosDeRecurrente(r.id)
+    await db.borrar('recurrentes', r.id)
+    S.recurrentes = S.recurrentes.filter((x) => x.id !== r.id)
+    toast(eleccion === 'todo' ? `Fijo y ${generados.length} movimiento(s) eliminados` : 'Fijo eliminado')
+    render()
+  } catch (err) {
+    toast(err.message, true)
+  }
 }
 
 // ======================= Vista: Metas =======================

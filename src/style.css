@@ -379,3 +379,6 @@ tr.marcada td { background: var(--accent-suave); }
   .barra-sel.activa { top: auto; bottom: calc(76px + env(safe-area-inset-bottom)); position: sticky; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
   body:has(.barra-sel.activa) .fab { display: none; }
 }
+.elegir { display: grid; gap: .75rem; }
+.elegir .opciones { display: grid; gap: .5rem; margin-top: .25rem; }
+.elegir .opciones button { padding: .7rem; }

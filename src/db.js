@@ -14,6 +14,9 @@ export const db = {
   actualizar: (tabla, id, cambios) => supabase.from(tabla).update(cambios).eq('id', id).select().single().then(ok),
   borrar: (tabla, id) => supabase.from(tabla).delete().eq('id', id).then(ok),
   borrarVarios: (tabla, ids) => supabase.from(tabla).delete().in('id', ids).then(ok),
+  movimientosDeRecurrente: (id) =>
+    supabase.from('movimientos').select('id,fecha,monto').eq('recurrente_id', id).order('fecha', { ascending: true }).then(ok),
+  borrarMovimientosDeRecurrente: (id) => supabase.from('movimientos').delete().eq('recurrente_id', id).then(ok),
 
   movimientos: ({ desde, hasta, columnas = '*' } = {}) => {
     let q = supabase.from('movimientos').select(columnas)
