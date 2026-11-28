@@ -1,6 +1,7 @@
 import { supabase } from './supabase.js'
 import { db, asegurarCategorias, generarRecurrentes } from './db.js'
 import { abrirForm } from './form.js'
+import { abrirRapido } from './rapido.js'
 import { graficoTendencia } from './grafico.js'
 import {
   fmt, pct, esc, colorSeguro, PALETA, hoy, mesActual, sumarMeses, inicioMes, finMesExclusivo,
@@ -152,30 +153,60 @@ function cambiarMes(n) {
 }
 
 $('#btn-nuevo').onclick = () => formMovimiento()
+$('#btn-fab').onclick = () => formMovimiento()
 
 // ======================= Movimientos: formulario =======================
-function formMovimiento(mov) {
-  return abrirForm({
-    titulo: mov ? 'Editar movimiento' : 'Nuevo movimiento',
-    categorias: S.categorias,
-    valores: mov || { tipo: 'gasto', fecha: S.mes === mesActual() ? hoy() : inicioMes(S.mes) },
-    campos: [
-      { name: 'tipo', type: 'tipo' },
-      { name: 'monto', label: 'Monto', type: 'number', required: true },
-      { name: 'categoria', label: 'Categoría', type: 'categoria', required: true },
-      { name: 'descripcion', label: 'Descripción', maxlength: 120, placeholder: 'Opcional' },
-      { name: 'fecha', label: 'Fecha', type: 'date', required: true },
-    ],
-    onGuardar: async (d) => {
-      if (!(d.monto > 0)) throw new Error('El monto debe ser mayor que 0.')
-      if (mov) await db.actualizar('movimientos', mov.id, d)
-      else await db.crear('movimientos', d)
-      toast(mov ? 'Movimiento actualizado' : 'Movimiento guardado')
-      if (d.fecha.slice(0, 7) !== S.mes && S.filtros.periodo === 'mes') S.mes = filtroMes.value = d.fecha.slice(0, 7)
-      render()
-    },
-  })
+// Historial reciente para sugerencias (se cachea unos minutos)
+let historialCache = { t: 0, datos: [] }
+async function historialReciente() {
+  if (Date.now() - historialCache.t < 120000) return historialCache.datos
+  const d = new Date()
+  d.setDate(d.getDate() - 150)
+  try {
+    const datos = await db.movimientos({ desde: d.toLocaleDateString('en-CA'), columnas: 'tipo,categoria,descripcion,monto,fecha' })
+    historialCache = { t: Date.now(), datos }
+  } catch {
+    /* sin sugerencias si falla */
+  }
+  return historialCache.datos
 }
+
+let abriendo = false
+async function formMovimiento(mov) {
+  if (abriendo || dlgAbierto()) return
+  abriendo = true
+  let ultimaFecha = null
+  try {
+    const historial = await historialReciente()
+    const n = await abrirRapido({
+      categorias: S.categorias,
+      historial,
+      mov,
+      fechaPorDefecto: S.mes === mesActual() ? hoy() : inicioMes(S.mes),
+      onGuardar: async (d) => {
+        if (mov) await db.actualizar('movimientos', mov.id, d)
+        else await db.crear('movimientos', d)
+        historialCache.t = 0
+        ultimaFecha = d.fecha
+      },
+    })
+    if (n) {
+      if (ultimaFecha && ultimaFecha.slice(0, 7) !== S.mes && S.filtros.periodo === 'mes') S.mes = filtroMes.value = ultimaFecha.slice(0, 7)
+      render()
+    }
+  } finally {
+    abriendo = false
+  }
+}
+const dlgAbierto = () => document.getElementById('dlg').open
+
+// Atajo de teclado: "n" para nuevo movimiento
+document.addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() !== 'n' || e.ctrlKey || e.metaKey || e.altKey || !S.usuario) return
+  if (/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName) || dlgAbierto()) return
+  e.preventDefault()
+  formMovimiento()
+})
 
 // ======================= Vista: Resumen =======================
 async function resumen() {
@@ -252,7 +283,9 @@ async function resumen() {
       </div>
     </section>`
 
-  graficoTendencia($('#graf-tendencia'), serie.map((s) => nombreMesCorto(s.ym)), serie.map((s) => s.ingresos), serie.map((s) => s.gastos))
+  const visibles = matchMedia('(max-width: 700px)').matches ? serie.slice(-6) : serie
+  contenido.querySelector('.card h3').textContent = `Ingresos vs gastos · últimos ${visibles.length} meses`
+  graficoTendencia($('#graf-tendencia'), visibles.map((s) => nombreMesCorto(s.ym)), visibles.map((s) => s.ingresos), visibles.map((s) => s.gastos))
 }
 
 const presupuestoDe = (cat) => Number(S.presupuestos.find((p) => p.categoria === cat)?.monto || 0)
@@ -328,14 +361,14 @@ async function movimientos() {
           <span>Gastos <strong class="neg">${fmt.format(gas)}</strong></span>
           <span>Balance <strong>${fmt.format(ing - gas)}</strong></span></div>
       </div>
-      ${movs.length ? `<div class="tabla-scroll"><table>
+      ${movs.length ? `<div class="tabla-scroll"><table class="tabla-resp">
         <thead><tr><th>Fecha</th><th>Categoría</th><th>Descripción</th><th class="num">Monto</th><th></th></tr></thead>
         <tbody>${movs.map((m) => `<tr>
-          <td class="nowrap">${fechaLarga(m.fecha)}</td>
-          <td class="nowrap">${punto(m.categoria, m.tipo)}${esc(m.categoria)}</td>
-          <td>${esc(m.descripcion || '')}${m.recurrente_id ? ' <span class="chip" title="Generado por un recurrente">↻ fijo</span>' : ''}</td>
-          <td class="num ${m.tipo === 'ingreso' ? 'pos' : ''}">${m.tipo === 'ingreso' ? '+' : '−'}${fmt.format(m.monto)}</td>
-          <td class="acciones"><button class="icono" data-editar="${m.id}" title="Editar">✎</button><button class="icono" data-borrar="${m.id}" title="Eliminar">✕</button></td>
+          <td class="nowrap c-oculta">${fechaLarga(m.fecha)}</td>
+          <td class="nowrap c-sub">${punto(m.categoria, m.tipo)}${esc(m.categoria)}<span class="solo-movil"> · ${fechaCorta(m.fecha)}</span></td>
+          <td class="c-titulo">${esc(m.descripcion || '')}${m.descripcion ? '' : `<span class="solo-movil">${esc(m.categoria)}</span>`}${m.recurrente_id ? ' <span class="chip" title="Generado por un recurrente">↻ fijo</span>' : ''}</td>
+          <td class="num c-monto ${m.tipo === 'ingreso' ? 'pos' : ''}">${m.tipo === 'ingreso' ? '+' : '−'}${fmt.format(m.monto)}</td>
+          <td class="acciones c-acc"><button class="icono" data-editar="${m.id}" title="Editar" aria-label="Editar">✎</button><button class="icono" data-borrar="${m.id}" title="Eliminar" aria-label="Eliminar">✕</button></td>
         </tr>`).join('')}</tbody></table></div>`
       : '<p class="muted">No hay movimientos con estos filtros.</p>'}
     </section>`
@@ -390,17 +423,17 @@ async function presupuestos() {
       <h3>Presupuesto mensual por categoría</h3>
       <p class="muted">Define cuánto quieres gastar como máximo cada mes. El avance se calcula con ${esc(nombreMes(S.mes))}. Deja vacío para no tener límite.</p>
       ${totalPres ? `<p>Total presupuestado: <strong>${fmt.format(totalPres)}</strong> · gastado en esas categorías: <strong>${fmt.format(totalGastado)}</strong></p>` : ''}
-      <div class="tabla-scroll"><table class="tabla-pres">
+      <div class="tabla-scroll"><table class="tabla-pres tabla-resp">
         <thead><tr><th>Categoría</th><th class="num">Gastado</th><th>Presupuesto</th><th>Estado</th></tr></thead>
         <tbody>${cats.map((c) => {
           const pres = presupuestoDe(c.nombre)
           const g = gastado[c.nombre] || 0
           const est = pres ? estadoPresupuesto(g, pres) : null
           return `<tr>
-            <td class="nowrap">${punto(c.nombre, 'gasto')}${esc(c.nombre)}</td>
-            <td class="num">${fmt.format(g)}</td>
-            <td><input type="number" min="0" step="any" inputmode="decimal" class="input-pres" data-cat="${esc(c.nombre)}" value="${pres || ''}" placeholder="Sin límite" /></td>
-            <td>${est ? `<span class="estado ${est.clase}">${est.icono} ${est.texto}</span>` : '<span class="muted">—</span>'}</td>
+            <td class="nowrap c-titulo">${punto(c.nombre, 'gasto')}${esc(c.nombre)}</td>
+            <td class="num c-sub"><span class="solo-movil">Gastado: </span>${fmt.format(g)}</td>
+            <td class="c-monto"><input type="number" min="0" step="any" inputmode="decimal" class="input-pres" data-cat="${esc(c.nombre)}" value="${pres || ''}" placeholder="Sin límite" aria-label="Presupuesto de ${esc(c.nombre)}" /></td>
+            <td class="c-acc">${est ? `<span class="estado ${est.clase}">${est.icono} ${est.texto}</span>` : '<span class="muted c-oculta">—</span>'}</td>
           </tr>`
         }).join('')}</tbody></table></div>
     </section>`
@@ -472,15 +505,15 @@ async function recurrentes() {
       <div class="row wrap totales"><span>Ingresos fijos <strong class="pos">${fmt.format(ing)}</strong>/mes</span>
         <span>Gastos fijos <strong class="neg">${fmt.format(gas)}</strong>/mes</span>
         <span>Te queda libre <strong>${fmt.format(ing - gas)}</strong>/mes</span></div>
-      ${S.recurrentes.length ? `<div class="tabla-scroll"><table>
+      ${S.recurrentes.length ? `<div class="tabla-scroll"><table class="tabla-resp">
         <thead><tr><th>Nombre</th><th>Categoría</th><th>Día</th><th>Próximo</th><th class="num">Monto</th><th></th></tr></thead>
         <tbody>${S.recurrentes.map((r) => `<tr class="${r.activo ? '' : 'inactivo'}">
-          <td>${esc(r.descripcion || r.categoria)}${r.activo ? '' : ' <span class="chip">pausado</span>'}</td>
-          <td class="nowrap">${punto(r.categoria, r.tipo)}${esc(r.categoria)}</td>
-          <td>${r.dia}</td>
-          <td class="nowrap">${r.activo ? fechaLarga(proxima(r) || r.desde) : '—'}</td>
-          <td class="num ${r.tipo === 'ingreso' ? 'pos' : ''}">${r.tipo === 'ingreso' ? '+' : '−'}${fmt.format(r.monto)}</td>
-          <td class="acciones">
+          <td class="c-titulo">${esc(r.descripcion || r.categoria)}${r.activo ? '' : ' <span class="chip">pausado</span>'}</td>
+          <td class="nowrap c-sub">${punto(r.categoria, r.tipo)}${esc(r.categoria)}<span class="solo-movil"> · día ${r.dia}${r.activo ? ` · próximo ${fechaCorta(proxima(r) || r.desde)}` : ''}</span></td>
+          <td class="c-oculta">${r.dia}</td>
+          <td class="nowrap c-oculta">${r.activo ? fechaLarga(proxima(r) || r.desde) : '—'}</td>
+          <td class="num c-monto ${r.tipo === 'ingreso' ? 'pos' : ''}">${r.tipo === 'ingreso' ? '+' : '−'}${fmt.format(r.monto)}</td>
+          <td class="acciones c-acc">
             <button class="icono" data-pausar="${r.id}" title="${r.activo ? 'Pausar' : 'Reactivar'}">${r.activo ? '⏸' : '▶'}</button>
             <button class="icono" data-editar="${r.id}" title="Editar">✎</button>
             <button class="icono" data-borrar="${r.id}" title="Eliminar">✕</button></td>
