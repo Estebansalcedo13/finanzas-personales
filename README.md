@@ -1,52 +1,46 @@
 # Finanzas personales
 
-App web para registrar tu salario/ingresos y tus gastos, guardados en Supabase.
+App web privada para controlar tus ingresos, gastos, presupuestos y metas de ahorro, con los datos en Supabase.
 
-## Configuración
+**En línea:** https://estebansalcedo13.github.io/finanzas-personales/
 
-1. Crea un proyecto en https://supabase.com.
-2. En **SQL Editor**, pega y ejecuta `supabase/schema.sql` (crea la tabla `movimientos` con seguridad por usuario).
-3. En **Project Settings > API** copia la *Project URL* y la *anon public key*.
-4. Copia `.env.example` a `.env` y pon esos valores (y tu moneda en `VITE_MONEDA`).
-5. Instala y arranca:
+## Funciones
 
-   ```bash
-   npm install
-   npm run dev
-   ```
+- **Resumen:** ingresos, gastos, balance y tasa de ahorro del mes; comparación con el mes anterior; gráfico de ingresos vs gastos de los últimos 12 meses (con vista de tabla); gastos por categoría con el avance del presupuesto.
+- **Movimientos:** registrar, editar y borrar; filtrar por período (mes, año o todo), tipo, categoría y texto; exportar a CSV para Excel.
+- **Presupuestos:** límite mensual por categoría con aviso al 80 % y al pasarte.
+- **Recurrentes:** salario, arriendo, servicios o suscripciones que se registran solos cada mes cuando llega su fecha (se pueden pausar).
+- **Metas de ahorro:** objetivo, avance, fecha límite y cuánto ahorrar al mes para llegar; los aportes pueden registrarse como gasto en "Ahorro".
+- **Categorías:** crea, renombra (actualiza todo lo que la usa), cambia el color o borra.
 
-6. Abre http://localhost:5173, crea tu cuenta y entra.
+## Base de datos
 
-> Si no quieres confirmar el correo al registrarte: Supabase > Authentication > Providers > Email > desactiva "Confirm email".
+En Supabase > **SQL Editor** ejecuta, en orden:
 
-## Qué hace
+1. `supabase/schema.sql` — tabla de movimientos.
+2. `supabase/002_robusta.sql` — categorías, presupuestos, recurrentes y metas.
 
-- Registrar ingresos (salario, bonos, freelance…) y gastos por categoría.
-- Resumen del mes: ingresos, gastos y balance.
-- Gastos por categoría con porcentaje.
-- Filtro por mes y eliminar movimientos.
-- Cada usuario solo ve sus propios datos (Row Level Security).
+Todas las tablas tienen Row Level Security: cada usuario solo ve lo suyo y los visitantes sin sesión no tienen acceso.
 
-## Hacerla privada (solo tú)
+## Desarrollo local
 
-Los datos ya son privados: hay que iniciar sesión y la base de datos (RLS) solo deja ver a cada usuario sus propios movimientos. Para que **nadie más pueda crear una cuenta**:
+1. Copia `.env.example` a `.env` con tu `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` (Project Settings > API Keys).
+2. `npm install` y `npm run dev`, luego abre http://localhost:5173.
 
-1. Crea tu cuenta desde la app.
-2. En Supabase > **Authentication > Sign In / Providers**, desactiva **"Allow new users to sign up"**. Esto bloquea registros nuevos desde el servidor, aunque alguien conozca la URL.
-3. En `.env` pon `VITE_PERMITIR_REGISTRO=false` para ocultar el botón "Crear cuenta".
+## Publicación (GitHub Pages)
 
-Nunca uses ni publiques la `service_role` key; la app solo necesita la `anon` key.
+Cada push a `main` compila y publica con `.github/workflows/deploy.yml`. Las variables del repo (**Settings > Secrets and variables > Actions > Variables**) son:
 
-## Publicar en GitHub Pages
+- `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (obligatorias)
+- `VITE_MONEDA` (opcional, por defecto COP)
+- `VITE_PERMITIR_REGISTRO` (pon `false` para ocultar "Crear cuenta")
 
-1. Crea un repositorio en GitHub (por ejemplo `finanzas-personales`) y sube este proyecto a la rama `main`.
-2. En el repo: **Settings > Pages > Source: GitHub Actions**.
-3. En **Settings > Secrets and variables > Actions > Variables**, crea:
-   - `VITE_SUPABASE_URL`
-   - `VITE_SUPABASE_ANON_KEY`
-   - `VITE_MONEDA` (opcional, por defecto COP)
-   - `VITE_PERMITIR_REGISTRO` (pon `false` cuando ya tengas tu cuenta)
-4. Ve a **Actions > Publicar en GitHub Pages > Run workflow** (o haz push). Quedará en `https://TU-USUARIO.github.io/finanzas-personales/`.
-5. En Supabase > **Authentication > URL Configuration**, pon esa URL en *Site URL* para que el correo de confirmación te devuelva a la app.
+La anon/publishable key es pública por diseño; lo que protege los datos es el login + RLS.
 
-La anon key es pública por diseño (va dentro del JavaScript); lo que protege tus datos es el login + RLS.
+## Privacidad (solo tú)
+
+1. Crea tu cuenta en la app.
+2. En Supabase > **Authentication > Sign In / Providers**, desactiva **"Allow new users to sign up"** y guarda.
+3. Opcional: `VITE_PERMITIR_REGISTRO=false` en las variables del repo.
+
+Nunca uses ni publiques la `service_role` key.
