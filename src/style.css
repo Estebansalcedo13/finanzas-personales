@@ -180,3 +180,5 @@ tr.inactivo td { opacity: .55; }
 .meta h3 { margin: 0; }
 .meta .plan { font-size: .9rem; background: var(--accent-suave); padding: .5rem .65rem; border-radius: 8px; }
 .meta .botones { margin-top: auto; padding-top: .5rem; }
+.enlace-btn { background: none; border: none; color: var(--accent); padding: 0; justify-self: start; font-weight: 400; font-size: .9rem; }
+.enlace-btn:hover { text-decoration: underline; filter: none; }

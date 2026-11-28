@@ -49,12 +49,50 @@ function traducirError(m) {
   if (/invalid login/i.test(m)) return 'Correo o contraseña incorrectos.'
   if (/signups not allowed/i.test(m)) return 'El registro de cuentas nuevas está desactivado.'
   if (/email not confirmed/i.test(m)) return 'Confirma tu correo antes de entrar.'
+  if (/rate limit|security purposes/i.test(m)) return 'Demasiados intentos. Espera unos minutos y vuelve a intentarlo.'
+  if (/should be different/i.test(m)) return 'La nueva contraseña debe ser distinta de la anterior.'
+  if (/at least/i.test(m)) return 'La contraseña debe tener al menos 6 caracteres.'
   return m
 }
 
+// Recuperar contraseña: envía un enlace al correo
+$('#btn-olvide').addEventListener('click', async () => {
+  const email = formAuth.email.value.trim()
+  const msg = $('#auth-msg')
+  if (!formAuth.email.checkValidity() || !email) {
+    msg.textContent = 'Escribe tu correo arriba y vuelve a pulsar “¿Olvidaste tu contraseña?”.'
+    return formAuth.email.focus()
+  }
+  msg.textContent = 'Enviando…'
+  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname })
+  msg.textContent = error
+    ? traducirError(error.message)
+    : 'Si el correo está registrado, te llegará un enlace para crear una nueva contraseña. Revisa también spam.'
+})
+
+function formNuevaClave(titulo = 'Cambiar contraseña') {
+  return abrirForm({
+    titulo,
+    textoBoton: 'Guardar contraseña',
+    campos: [
+      { name: 'clave', label: 'Nueva contraseña', type: 'password', required: true },
+      { name: 'clave2', label: 'Repite la contraseña', type: 'password', required: true },
+    ],
+    onGuardar: async ({ clave, clave2 }) => {
+      if (!clave || clave.length < 6) throw new Error('La contraseña debe tener al menos 6 caracteres.')
+      if (clave !== clave2) throw new Error('Las contraseñas no coinciden.')
+      const { error } = await supabase.auth.updateUser({ password: clave })
+      if (error) throw new Error(traducirError(error.message))
+      toast('Contraseña actualizada')
+    },
+  })
+}
+
+$('#btn-clave').addEventListener('click', () => formNuevaClave())
 $('#btn-salir').addEventListener('click', () => supabase.auth.signOut())
 
-supabase.auth.onAuthStateChange((_evento, session) => {
+supabase.auth.onAuthStateChange((evento, session) => {
+  if (evento === 'PASSWORD_RECOVERY') setTimeout(() => formNuevaClave('Crea tu nueva contraseña'), 300)
   const id = session?.user?.id || null
   $('#vista-auth').hidden = !!id
   $('#vista-app').hidden = !id
