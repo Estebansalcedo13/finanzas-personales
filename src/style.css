@@ -355,3 +355,27 @@ dialog:has(.rapido) { width: min(520px, calc(100vw - 2rem)); }
 .acciones-rapido { position: sticky; bottom: calc(-1 * (1rem + env(safe-area-inset-bottom))); background: var(--card); padding: .5rem 0 calc(.25rem + env(safe-area-inset-bottom)); margin-top: -.25rem; }
 .rapido .msg:empty { display: none; }
 .ok-text { color: var(--pos); font-weight: 500; }
+
+/* =================== Borrar y seleccionar =================== */
+.tabla-mov tbody tr { cursor: pointer; }
+.lista-mov li.tocable { cursor: pointer; border-radius: 8px; }
+.lista-mov li.tocable:hover { background: color-mix(in srgb, var(--accent-suave) 50%, transparent); }
+.lista-mov li.tocable:focus-visible { outline: 2px solid var(--accent); }
+.barra-sel { margin: .5rem 0 0; padding: .5rem .65rem; border-radius: 10px; background: var(--bg); gap: .5rem; }
+.barra-sel.activa { position: sticky; top: .5rem; z-index: 5; background: var(--accent-suave); }
+.barra-sel button { padding: .4rem .75rem; font-size: .88rem; }
+.btn-peligro { background: var(--critico); border-color: var(--critico); color: #fff; }
+.btn-peligro-suave { background: transparent; border-color: var(--critico); color: var(--critico); }
+.btn-peligro-suave:hover, .btn-peligro-suave.armado { background: var(--critico); color: #fff; filter: none; }
+.c-check { width: 2.25rem; }
+.c-check input { width: 1.15rem; height: 1.15rem; accent-color: var(--accent); }
+tr.marcada td { background: var(--accent-suave); }
+@media (max-width: 700px) {
+  .tabla-resp.seleccionando tr { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "check titulo monto" "check sub acc"; }
+  .tabla-resp .c-check { grid-area: check; display: flex; align-items: center; padding-right: .6rem; }
+  .tabla-resp tr.marcada { background: var(--accent-suave); border-radius: 10px; }
+  .tabla-resp tr.marcada td { background: none; }
+  .tabla-resp.seleccionando .c-acc { visibility: hidden; }
+  .barra-sel.activa { top: auto; bottom: calc(76px + env(safe-area-inset-bottom)); position: sticky; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+  body:has(.barra-sel.activa) .fab { display: none; }
+}

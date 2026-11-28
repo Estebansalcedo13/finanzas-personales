@@ -13,6 +13,7 @@ export const db = {
   crear: (tabla, fila) => supabase.from(tabla).insert(fila).select().then(ok),
   actualizar: (tabla, id, cambios) => supabase.from(tabla).update(cambios).eq('id', id).select().single().then(ok),
   borrar: (tabla, id) => supabase.from(tabla).delete().eq('id', id).then(ok),
+  borrarVarios: (tabla, ids) => supabase.from(tabla).delete().in('id', ids).then(ok),
 
   movimientos: ({ desde, hasta, columnas = '*' } = {}) => {
     let q = supabase.from('movimientos').select(columnas)

@@ -50,7 +50,7 @@ function analizar(historial) {
   return { usoCat, frecuentes, porDesc, descripciones: [...new Set(descripciones)].slice(0, 200) }
 }
 
-export function abrirRapido({ categorias, historial = [], mov, fechaPorDefecto, onGuardar }) {
+export function abrirRapido({ categorias, historial = [], mov, fechaPorDefecto, onGuardar, onBorrar }) {
   const { usoCat, frecuentes, porDesc, descripciones } = analizar(historial)
   const editando = !!mov
   const st = {
@@ -84,7 +84,9 @@ export function abrirRapido({ categorias, historial = [], mov, fechaPorDefecto, 
     </div>
     <p class="msg error-text"></p>
     <div class="row acciones-rapido">
-      ${editando ? '' : '<button type="button" class="secundario" data-otro>Guardar y otro</button>'}
+      ${editando
+        ? (onBorrar ? '<button type="button" class="btn-peligro-suave" data-eliminar>🗑 Eliminar</button>' : '')
+        : '<button type="button" class="secundario" data-otro>Guardar y otro</button>'}
       <button type="submit">Guardar</button>
     </div>
   </form>`
@@ -218,6 +220,32 @@ export function abrirRapido({ categorias, historial = [], mov, fechaPorDefecto, 
     }
     form.onsubmit = (e) => { e.preventDefault(); guardar(false) }
     form.querySelector('[data-otro]')?.addEventListener('click', () => guardar(true))
+    form.querySelector('[data-eliminar]')?.addEventListener('click', (e) => {
+      const b = e.currentTarget
+      if (!b.dataset.armado) {
+        b.dataset.armado = '1'
+        b.textContent = '¿Eliminar? Toca otra vez'
+        b.classList.add('armado')
+        setTimeout(() => {
+          delete b.dataset.armado
+          b.textContent = '🗑 Eliminar'
+          b.classList.remove('armado')
+        }, 3500)
+        return
+      }
+      b.disabled = true
+      Promise.resolve(onBorrar())
+        .then(() => {
+          guardados++
+          toast('Movimiento eliminado')
+          cerrar()
+        })
+        .catch((err) => {
+          b.disabled = false
+          msg.className = 'msg error-text'
+          msg.textContent = err.message
+        })
+    })
 
     dlg.showModal()
     if (!editando) monto.focus()

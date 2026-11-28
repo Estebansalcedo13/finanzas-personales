@@ -133,6 +133,8 @@ function render() {
   document.querySelectorAll('.tabs-nav a').forEach((a) => a.classList.toggle('activo', a.dataset.vista === v))
   document.body.dataset.vista = v
   contenido.onclick = null
+  contenido.onkeydown = null
+  if (v !== 'movimientos') S.seleccion = null
   return VISTAS[v]().catch((err) => {
     contenido.innerHTML = `<div class="card"><p class="error-text">Error: ${esc(err.message)}</p></div>`
   })
@@ -189,6 +191,12 @@ async function formMovimiento(mov) {
         historialCache.t = 0
         ultimaFecha = d.fecha
       },
+      onBorrar: mov
+        ? async () => {
+            await db.borrar('movimientos', mov.id)
+            historialCache.t = 0
+          }
+        : null,
     })
     if (n) {
       if (ultimaFecha && ultimaFecha.slice(0, 7) !== S.mes && S.filtros.periodo === 'mes') S.mes = filtroMes.value = ultimaFecha.slice(0, 7)
@@ -283,6 +291,13 @@ async function resumen() {
       </div>
     </section>`
 
+  const abrirItem = (e) => {
+    const li = e.target.closest('.lista-mov li[data-id]')
+    if (li) formMovimiento(delMes.find((m) => m.id === li.dataset.id))
+  }
+  contenido.onclick = abrirItem
+  contenido.onkeydown = (e) => { if (e.key === 'Enter') abrirItem(e) }
+
   const visibles = matchMedia('(max-width: 700px)').matches ? serie.slice(-6) : serie
   contenido.querySelector('.card h3').textContent = `Ingresos vs gastos · últimos ${visibles.length} meses`
   graficoTendencia($('#graf-tendencia'), visibles.map((s) => nombreMesCorto(s.ym)), visibles.map((s) => s.ingresos), visibles.map((s) => s.gastos))
@@ -313,7 +328,7 @@ function filaCategoria(cat, gastado, max, totalGastos) {
 }
 
 function itemMov(m) {
-  return `<li><span>${punto(m.categoria, m.tipo)}<span><strong>${esc(m.descripcion || m.categoria)}</strong>
+  return `<li data-id="${m.id}" class="tocable" tabindex="0" role="button" aria-label="Editar ${esc(m.descripcion || m.categoria)}"><span>${punto(m.categoria, m.tipo)}<span><strong>${esc(m.descripcion || m.categoria)}</strong>
     <small class="muted">${esc(m.categoria)} · ${fechaCorta(m.fecha)}${m.recurrente_id ? ' · ↻' : ''}</small></span></span>
     <span class="num ${m.tipo === 'ingreso' ? 'pos' : ''}">${m.tipo === 'ingreso' ? '+' : '−'}${fmt.format(m.monto)}</span></li>`
 }
@@ -343,6 +358,9 @@ async function movimientos() {
   const gas = suma(movs, 'gasto')
   const nombresCat = [...new Set(S.categorias.filter((c) => !f.tipo || c.tipo === f.tipo).map((c) => c.nombre))].sort()
   const etiquetaPeriodo = f.periodo === 'mes' ? nombreMes(S.mes) : f.periodo === 'anio' ? `Año ${S.mes.slice(0, 4)}` : 'Todo el historial'
+  // Conserva solo los seleccionados que siguen visibles
+  const sel = S.seleccion
+  if (sel) for (const id of [...sel]) if (!movs.some((m) => m.id === id)) sel.delete(id)
 
   contenido.innerHTML = `
     <div class="card filtros">
@@ -361,9 +379,19 @@ async function movimientos() {
           <span>Gastos <strong class="neg">${fmt.format(gas)}</strong></span>
           <span>Balance <strong>${fmt.format(ing - gas)}</strong></span></div>
       </div>
-      ${movs.length ? `<div class="tabla-scroll"><table class="tabla-resp">
-        <thead><tr><th>Fecha</th><th>Categoría</th><th>Descripción</th><th class="num">Monto</th><th></th></tr></thead>
-        <tbody>${movs.map((m) => `<tr>
+      ${movs.length ? `<div class="row between wrap barra-sel ${sel ? 'activa' : ''}">
+        ${sel
+          ? `<label class="check"><input type="checkbox" id="sel-todo" /> Todos</label>
+             <span id="sel-n" class="muted">0 seleccionados</span>
+             <span class="row"><button class="secundario" id="btn-sel">Cancelar</button>
+             <button class="btn-peligro" id="btn-borrar-sel" disabled>Eliminar</button></span>`
+          : `<small class="muted">Toca un movimiento para editarlo o eliminarlo.</small>
+             <button class="secundario" id="btn-sel">☑ Seleccionar varios</button>`}
+      </div>` : ''}
+      ${movs.length ? `<div class="tabla-scroll"><table class="tabla-resp tabla-mov ${sel ? 'seleccionando' : ''}">
+        <thead><tr>${sel ? '<th class="c-check"></th>' : ''}<th>Fecha</th><th>Categoría</th><th>Descripción</th><th class="num">Monto</th><th></th></tr></thead>
+        <tbody>${movs.map((m) => `<tr data-id="${m.id}" class="${sel?.has(m.id) ? 'marcada' : ''}">
+          ${sel ? `<td class="c-check"><input type="checkbox" data-sel="${m.id}" ${sel.has(m.id) ? 'checked' : ''} aria-label="Seleccionar" /></td>` : ''}
           <td class="nowrap c-oculta">${fechaLarga(m.fecha)}</td>
           <td class="nowrap c-sub">${punto(m.categoria, m.tipo)}${esc(m.categoria)}<span class="solo-movil"> · ${fechaCorta(m.fecha)}</span></td>
           <td class="c-titulo">${esc(m.descripcion || '')}${m.descripcion ? '' : `<span class="solo-movil">${esc(m.categoria)}</span>`}${m.recurrente_id ? ' <span class="chip" title="Generado por un recurrente">↻ fijo</span>' : ''}</td>
@@ -397,15 +425,52 @@ async function movimientos() {
       ...movs.map((m) => [m.fecha, m.tipo, m.categoria, m.descripcion || '', String(m.tipo === 'gasto' ? -m.monto : m.monto).replace('.', ',')]),
     ])
 
+  // ---- Selección múltiple ----
+  const actualizarSel = () => {
+    if (!sel) return
+    const n = sel.size
+    $('#sel-n').textContent = `${n} seleccionado${n === 1 ? '' : 's'}`
+    $('#btn-borrar-sel').disabled = !n
+    $('#btn-borrar-sel').textContent = n ? `Eliminar (${n})` : 'Eliminar'
+    $('#sel-todo').checked = n > 0 && n === movs.length
+    $('#sel-todo').indeterminate = n > 0 && n < movs.length
+    contenido.querySelectorAll('tbody tr').forEach((tr) => tr.classList.toggle('marcada', sel.has(tr.dataset.id)))
+    contenido.querySelectorAll('[data-sel]').forEach((cb) => (cb.checked = sel.has(cb.dataset.sel)))
+  }
+  $('#btn-sel')?.addEventListener('click', () => {
+    S.seleccion = S.seleccion ? null : new Set()
+    render()
+  })
+  $('#sel-todo')?.addEventListener('change', (e) => {
+    movs.forEach((m) => (e.target.checked ? sel.add(m.id) : sel.delete(m.id)))
+    actualizarSel()
+  })
+  $('#btn-borrar-sel')?.addEventListener('click', (e) =>
+    confirmarClick(e.currentTarget, async () => {
+      const ids = [...sel]
+      await db.borrarVarios('movimientos', ids)
+      toast(`${ids.length} movimiento${ids.length === 1 ? '' : 's'} eliminado${ids.length === 1 ? '' : 's'}`)
+      S.seleccion = null
+      render()
+    })
+  )
+  actualizarSel()
+
   contenido.querySelector('tbody')?.addEventListener('click', (e) => {
-    const ed = e.target.closest('[data-editar]')
+    const tr = e.target.closest('tr[data-id]')
+    if (!tr) return
+    if (sel) {
+      sel.has(tr.dataset.id) ? sel.delete(tr.dataset.id) : sel.add(tr.dataset.id)
+      if (e.target.matches('[data-sel]')) e.target.checked = sel.has(tr.dataset.id)
+      return actualizarSel()
+    }
     const bo = e.target.closest('[data-borrar]')
-    if (ed) formMovimiento(movs.find((m) => m.id === ed.dataset.editar))
-    if (bo) confirmarClick(bo, async () => {
+    if (bo) return confirmarClick(bo, async () => {
       await db.borrar('movimientos', bo.dataset.borrar)
       toast('Movimiento eliminado')
       render()
     })
+    formMovimiento(movs.find((m) => m.id === tr.dataset.id))
   })
 }
 
